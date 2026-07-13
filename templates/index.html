@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Файлообменник</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+
+<body>
+
+    <aside class="sidebar">
+        <div class="logo"><i class="fa-solid fa-cloud"></i> Файлообменник</div>
+        <div class="nav-group">
+            <a onclick="setMode('files', this)" class="nav-item active">
+                <i class="fa-solid fa-folder-open"></i> Мои файлы
+            </a>
+            <a onclick="setMode('trash', this)" class="nav-item">
+                <i class="fa-solid fa-trash"></i> Корзина
+            </a>
+        </div>
+
+        <div class="storage-widget">
+            <div class="storage-title">
+                <span>Хранилище</span>
+                <span id="storagePercent">0%</span>
+            </div>
+            <div class="storage-track">
+                <div class="storage-fill" id="storageFill"></div>
+            </div>
+            <div class="storage-text" id="storageText">
+                Загрузка...
+            </div>
+        </div>
+    </aside>
+    <div id="sidebarScrim"></div>
+
+    <main class="main-content" id="dropZone">
+        <header>
+            <div style="display: flex; align-items: center; flex: 1;">
+                <button id="backBtn" class="btn-nav-back" onclick="goUp()" title="На уровень вверх">
+                    <i class="fa-solid fa-arrow-left"></i>
+                </button>
+                <button id="sidebarToggle" type="button" aria-label="Открыть навигацию" aria-expanded="false">
+                    <i class="fa-solid fa-bars"></i>
+                </button>
+                <div id="breadcrumbs" class="breadcrumbs">
+                    <span class="crumb active"><i class="fa-solid fa-house"></i></span>
+                </div>
+                <div class="search-bar">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <input type="text" id="searchInput" placeholder="Поиск..." onkeyup="filterFiles()">
+                </div>
+            </div>
+            <div class="header-actions">
+                <div style="display: flex; gap: 10px; align-items: center;">
+                    <button onclick="toggleTheme()" class="btn-theme-toggle" id="themeToggleBtn"
+                        title="Переключить тему">
+                        <i class="fa-solid fa-moon"></i>
+                    </button>
+                    <button class="btn-header btn-upload" onclick="document.getElementById('fileInput').click()">
+                        <i class="fa-solid fa-cloud-arrow-up"></i> Загрузить
+                    </button>
+                </div>
+                <input type="file" id="fileInput" multiple onchange="handleInputChange(event)">
+            </div>
+        </header>
+
+        <!-- BULK TOOLBAR (НОВОЕ) -->
+        <div class="bulk-toolbar" id="bulkToolbar">
+            <div class="bulk-info" id="bulkCount">Выбрано: 0</div>
+            <div class="bulk-btn" onclick="bulkDownload()">
+                <i class="fa-solid fa-download"></i> Скачать архив
+            </div>
+            <div class="bulk-btn restore" id="bulkRestoreBtn" onclick="bulkRestore()" style="display: none;">
+                <i class="fa-solid fa-trash-arrow-up"></i> Восстановить
+            </div>
+            <div class="bulk-btn delete" onclick="bulkDelete()">
+                <i class="fa-solid fa-trash"></i> Удалить
+            </div>
+            <div class="bulk-btn" onclick="clearSelection()">
+                <i class="fa-solid fa-xmark"></i>
+            </div>
+        </div>
+
+        <div class="file-area">
+            <div class="drag-overlay">
+                <div class="drag-icon"><i class="fa-solid fa-cloud-arrow-up"></i></div>
+                <div class="drag-text">Отпустите файлы для загрузки</div>
+            </div>
+
+            <div class="section-title">Папки</div>
+            <div class="files-grid" id="folderGrid"></div>
+
+            <div class="section-title">Файлы</div>
+
+            <div class="recent-list">
+                <div class="list-header">
+                    <!-- ЧЕКБОКС ВЫБРАТЬ ВСЕ -->
+                    <div style="display: flex; justify-content: center;">
+                        <input type="checkbox" id="selectAllCheckbox" class="file-checkbox"
+                            onchange="toggleSelectAll(this)">
+                    </div>
+
+                    <div onclick="setSort('name')" class="sortable-header" id="header-name">
+                        Имя <i class="fa-solid fa-arrow-up sort-icon"></i>
+                    </div>
+                    <div onclick="setSort('date')" class="sortable-header" id="header-date">
+                        Дата изменения <i class="fa-solid fa-arrow-down sort-icon"></i>
+                    </div>
+                    <div onclick="setSort('size')" class="sortable-header" id="header-size">
+                        Размер <i class="fa-solid fa-arrow-down sort-icon"></i>
+                    </div>
+                    <div style="text-align: right;">
+                        <span id="deleteAllBtn" class="delete-all-link" onclick="openDeleteAllModal()">
+                            <i class="fa-solid fa-trash-can"></i> Удалить все
+                        </span>
+                    </div>
+                </div>
+                <div id="fileList"></div>
+            </div>
+        </div>
+    </main>
+
+    <!-- WIDGET & MODALS -->
+    <div class="upload-widget" id="uploadWidget">
+        <div class="upload-header" id="uploadWidgetHeader">
+            <span>Загрузка файлов</span>
+            <i class="fa-solid fa-xmark upload-close" onclick="closeUploadWidget(event)"></i>
+        </div>
+        <div class="upload-list" id="uploadList"></div>
+    </div>
+
+    <div class="modal-overlay" id="overwriteModal">
+        <div class="modal-card">
+            <div class="modal-icon-wrapper icon-edit"><i class="fa-solid fa-circle-exclamation"
+                    style="color:var(--warning-color)"></i></div>
+            <div class="modal-title">Файл существует</div>
+            <div class="modal-desc" id="overwriteMsg">Файл уже существует. Перезаписать?</div>
+            <div class="modal-buttons">
+                <button class="btn-modal btn-cancel" onclick="resolveOverwrite(false)">Пропустить</button>
+                <button class="btn-modal btn-confirm" onclick="resolveOverwrite(true)">Перезаписать</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="createFolderModal">
+        <div class="modal-card">
+            <div class="modal-icon-wrapper"><i class="fa-solid fa-folder-plus"></i></div>
+            <div class="modal-title">Новая папка</div>
+            <div class="modal-desc">Введите имя для новой папки</div>
+            <input type="text" id="newFolderName" class="modal-input" placeholder="Название папки"
+                onkeypress="handleEnter(event)">
+            <div class="modal-buttons">
+                <button class="btn-modal btn-cancel" onclick="closeCreateFolderModal()">Отмена</button>
+                <button class="btn-modal btn-confirm" onclick="createFolder()">Создать</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="renameModal">
+        <div class="modal-card">
+            <div class="modal-icon-wrapper icon-edit"><i class="fa-solid fa-pen"></i></div>
+            <div class="modal-title">Переименовать</div>
+            <div class="modal-desc">Введите новое имя</div>
+            <input type="text" id="renameInput" class="modal-input" placeholder="Новое имя"
+                onkeypress="handleRenameEnter(event)">
+            <div class="modal-buttons">
+                <button class="btn-modal btn-cancel" onclick="closeRenameModal()">Отмена</button>
+                <button class="btn-modal btn-confirm" onclick="confirmRename()">Сохранить</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="deleteModal">
+        <div class="modal-card">
+            <div class="modal-icon-wrapper icon-danger"><i class="fa-solid fa-trash-can"></i></div>
+            <div class="modal-title" id="modalTitle">Удалить?</div>
+            <div class="modal-desc" id="modalDesc">...</div>
+            <div class="modal-buttons">
+                <button class="btn-modal btn-cancel" onclick="closeDeleteModal()">Отмена</button>
+                <button class="btn-modal btn-confirm-danger" onclick="confirmDelete()">Удалить</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="preview-overlay" id="previewModal" onclick="closePreview()">
+        <span class="preview-close">&times;</span>
+        <img class="preview-content" id="previewImage" src="" alt="Preview" onclick="event.stopPropagation()">
+        <video class="preview-content" id="previewVideo" controls onclick="event.stopPropagation()"></video>
+        <audio class="preview-content" id="previewAudio" controls onclick="event.stopPropagation()"
+            style="width: 300px; height: 50px; background:white; border-radius: 30px;"></audio>
+        <div class="preview-actions" onclick="event.stopPropagation()">
+            <i id="previewDownloadBtn" class="fa-solid fa-download preview-action-btn" title="Скачать"></i>
+            <i id="previewShareBtn" class="fa-solid fa-link preview-action-btn" title="Скопировать ссылку"></i>
+        </div>
+    </div>
+
+    <div id="toast"><i class="fa-solid fa-circle-check" style="color: #10b981;"></i> Ссылка скопирована</div>
+
+    <!-- CONTEXT MENU -->
+    <div id="contextMenu" class="context-menu">
+        <div class="menu-item" id="ctx-restore" onclick="menuRestore()">
+            <i class="fa-solid fa-trash-arrow-up"></i> Восстановить
+        </div>
+        <div class="menu-item" id="ctx-download" onclick="menuDownload()">
+            <i class="fa-solid fa-download"></i> Скачать
+        </div>
+        <div class="menu-item" id="ctx-rename" onclick="menuRename()">
+            <i class="fa-solid fa-pen"></i> Переименовать
+        </div>
+        <div class="menu-divider" id="ctx-divider"></div>
+        <div class="menu-item delete" id="ctx-delete" onclick="menuDelete()">
+            <i class="fa-solid fa-trash"></i> Удалить
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+
+</html>
